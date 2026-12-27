@@ -23,9 +23,18 @@ start() {
         docker cp unifitest:/unifi/log/. ./unifi-log && tail -n 80 ./unifi-log/*.log
         exit 1
     fi
-    # The web port can answer before the application is ready
-    docker exec unifitest bash -c 'for i in $(seq 1 30); do curl -skf https://localhost:8443/status && exit 0; sleep 5; done; exit 1'
-    echo
+    # The web port answers before the application is ready, so wait for "up":true
+    up=false
+    for _ in $(seq 1 60); do
+        reply=$(docker exec unifitest curl -sk --max-time 5 https://localhost:8443/status || true)
+        case "$reply" in *'"up":true'*) up=true; break ;; esac
+        sleep 5
+    done
+    echo "$reply"
+    if [ "$up" != true ]; then
+        docker cp unifitest:/unifi/log/. ./unifi-log && tail -n 80 ./unifi-log/*.log
+        exit 1
+    fi
     docker exec unifitest bash -c 'java -version 2>&1 | head -1; mongod --version | head -1; dpkg-query -W unifi; uname -m'
     echo "::endgroup::"
 }
